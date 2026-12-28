@@ -30,40 +30,31 @@ const sendText = (res, status, body) => {
     res.end(body);
 };
 
-// TODO 1 : const sendJSON = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
-// ✏️ 여기에 작성
-
-const sendJSON = (res, status, data) => { 
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); 
-    res.end(JSON.stringify(data)); 
-};
+const sendJSON = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
 
 
 const server = http.createServer((req, res) => {
     const { pathname, searchParams } = new URL(req.url, 'http://' + req.headers.host);
 
-    // TODO 2 : if (pathname === '/user') { const name = searchParams.get('name') ?? 'guest'; const age = searchParams.get('age') ?? '0';
-    //                                      return sendText(res, 200, '[user] name : ' + name + ', age: ' + age); }
-    // ✏️ 여기에 작성
-    if (pathname === '/user'){ 
-        const name = searchParams.get('name') ?? 'guest'; 
-        const age = searchParams.get('age') ?? '0';
-        return sendText(res, 200, '[user] name : ' + name + ', age: ' + age); 
+
+
+    if (pathname === '/user')
+         {
+          const name = searchParams.get('name') ?? 'guest';
+          const age = searchParams.get('age') ?? '0';
+        return sendText(res, 200, '[user] name : ' + name + ', age: ' + age);
     }
-    // TODO 3 : if (pathname === '/api/user') {
-    //              const age = Number(searchParams.get('age') ?? 0);
-    //              if (Number.isNaN(age)) return sendJSON(res, 400, { error: 'age 는 숫자여야 합니다' });
-    //              return sendJSON(res, 200, { name: searchParams.get('name') ?? 'guest', age });
-    //          }
-    // ✏️ 여기에 작성
-    if (pathname === '/api/user') {
-        const age = Number(searchParams.get('age') ?? 0);
-        if (Number.isNaN(age)) return sendJSON(res, 400, { error: 'age 는 숫자여야 합니다' });
-        return sendJSON(res, 200, { name: searchParams.get('name') ?? 'guest', age });
-    }
-    // TODO 4 : sendJSON(res, 404, { error: 'Not Found' });
-    // ✏️ 여기에 작성
-    sendJSON(res, 404, { error: 'Not Found' });
+
+     if (pathname === '/api/user') {
+         const age = Number(searchParams.get('age') ?? 0);
+     if (Number.isNaN(age))
+       return sendJSON(res, 400, { error: 'age 는 숫자여야 합니다' });
+       return sendJSON(res, 200, { name: searchParams.get('name') ?? 'guest', age });
+             }
+
+     sendJSON(res, 404, { error: 'Not Found' });
+
+
 });
 
 server.listen(PORT, () => console.log('동적 응답 서버 시작 : http://localhost:' + PORT));
@@ -71,5 +62,5 @@ server.listen(PORT, () => console.log('동적 응답 서버 시작 : http://loca
 // 🤔 생각해 보기
 //   1) /user?name=<b>mike</b> 처럼 HTML 태그를 넣어 요청하면, text/plain 과 text/html 응답에서 각각 어떻게 보일까? 어떤 위험이 있을까?
 //   2) /user?age=20&age=30 처럼 같은 키가 두 번 오면 get 은 무엇을 돌려줄까? 모두 받으려면?
-// ✏️ 1) 
-// ✏️ 2) 
+// ✏️ 1)
+// ✏️ 2)

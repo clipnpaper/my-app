@@ -25,7 +25,8 @@ import http from 'node:http';
 const PORT = process.env.PORT ?? 3000;
 
 const send = (res, status, type, body) => { 
-    res.statusCode = status; res.setHeader('Content-Type', type + '; charset=utf-8'); 
+    res.statusCode = status; 
+    res.setHeader('Content-Type', type + '; charset=utf-8'); 
     res.end(body); 
 };
 // ✏️ 여기에 작성
