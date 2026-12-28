@@ -23,7 +23,8 @@
 // TODO 1 : import http from 'node:http';
 //          const PORT = process.env.PORT ?? 3000;
 // ✏️ 여기에 작성
-
+import http from 'node:http';
+const PORT = process.env.PORT ?? 3000;
 // TODO 2 : const server = http.createServer((req, res) => {
 //              console.log('요청 : ' + req.method + ' ' + req.url);
 //              res.statusCode = 200;
@@ -31,10 +32,15 @@
 //              res.end('OK');
 //          });
 // ✏️ 여기에 작성
-
+const server = http.createServer((req, res) => {
+    console.log('요청 : ' + req.method + ' ' + req.url);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('OK');
+});
 // TODO 3 : server.listen(PORT, () => console.log('OK 서버 시작 : http://localhost:' + PORT));
 // ✏️ 여기에 작성
-
+server.listen(PORT, () => console.log('OK 서버 시작 : http://localhost:' + PORT));
 // 🤔 생각해 보기
 //   1) res.end() 를 빠뜨리면 브라우저에서 어떤 일이 생길까?
 //   2) 브라우저로 http://localhost:3000 을 한 번 열었는데 콘솔에 요청이 두 줄(GET / · GET /favicon.ico) 찍히는 이유는?
