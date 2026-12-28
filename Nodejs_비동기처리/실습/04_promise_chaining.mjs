@@ -40,7 +40,7 @@ const myUser = { email: 'andy@test.com', password: '1234', name: 'andy' };
 //          const getResult = user => delay(50, user.name + '님 가입 완료 (id: ' + user.id + ')');
 // ✏️ 여기에 작성
 const saveDB = user =>{
-  return new Promise(delay(100).then((user) =>{ console.log('[DB] 저장 : ' + user.name); return { ...user, id: nextId++ }; });
+  return new Promise(delay(100).then((user) =>{ console.log('[DB] 저장 : ' + user.name); return { ...user, id: nextId++ }; }));
 }
 // TODO 2 : function registerByPromise(user) { return saveDB(user).then(sendEmail).then(getResult); }
 // ✏️ 여기에 작성
