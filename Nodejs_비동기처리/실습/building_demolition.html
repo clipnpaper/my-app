@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promise 철거왕 — 건물 부수기</title>
+<style>
+  :root{--bg:#10131a;--card:#1a1f2b;--line:#2b3345;--txt:#e6e9f0;--mut:#8a93a8;--pend:#f5b942;--ok:#3ecf8e;--bad:#ff6b6b;--acc:#6aa5ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,"Malgun Gothic",sans-serif}
+  main{max-width:1000px;margin:0 auto;padding:16px;display:grid;grid-template-columns:420px 1fr;gap:14px}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  h1{margin:0 0 2px;font-size:20px;grid-column:1/-1}
+  .sub{color:var(--mut);font-size:12.5px;grid-column:1/-1;margin-bottom:2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+  canvas{display:block;width:100%;max-width:400px;background:linear-gradient(#1b2b4a,#0f1626 70%);border-radius:8px;cursor:crosshair}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .pill{background:#242b3b;border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:12.5px}
+  .col{display:grid;gap:14px;align-content:start}
+  .rules{font-size:12.5px;color:var(--mut);margin:0;padding-left:18px}
+  .rules b{color:var(--txt)}
+  #bombs{display:grid;gap:5px;max-height:150px;overflow:auto;font:12.5px Consolas,monospace}
+  .b{display:flex;justify-content:space-between;gap:8px;padding:3px 8px;border-radius:6px;background:#0c0f15}
+  .s-pending{color:var(--pend)}.s-fulfilled{color:var(--ok)}.s-rejected{color:var(--bad)}
+  #log{height:230px;overflow:auto;background:#0c0f15;border-radius:8px;padding:8px;font:12px/1.6 Consolas,monospace}
+  #log div{white-space:pre-wrap}.t{color:var(--mut)}.k-sync{color:var(--acc)}.k-async{color:var(--ok)}.k-err{color:var(--bad)}.k-sys{color:var(--pend)}
+  button{background:#242b3b;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  #msg{position:relative}
+  #overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#000a;border-radius:8px;text-align:center;padding:20px}
+  #overlay.on{display:flex}
+  #overlay button{background:var(--acc);color:#06101f;border:0;font-weight:700;padding:9px 18px}
+</style>
+</head>
+<body>
+<main>
+  <h1>🏗️💥 Promise 철거왕</h1>
+  <div class="sub">건물을 클릭해 폭탄을 설치하세요. 폭탄 하나하나가 <b>Promise</b> 입니다. 제한된 폭탄으로 건물의 90% 이상을 철거하면 승리!</div>
+
+  <div class="card" id="msg">
+    <div class="stats">
+      <span class="pill" id="lvl">Lv.1</span>
+      <span class="pill">💣 남은 폭탄 <b id="left">0</b></span>
+      <span class="pill">🏚️ 철거율 <b id="pct">0</b>%</span>
+    </div>
+    <canvas id="cv" width="400" height="520"></canvas>
+    <div id="overlay"><h2 id="ot" style="margin:0"></h2><div id="od"></div><button id="ob"></button></div>
+  </div>
+
+  <div class="col">
+    <div class="card">
+      <b>📘 Promise 규칙 = 게임 규칙</b>
+      <ul class="rules">
+        <li><b>설치 = new Promise</b> : executor 는 즉시 실행, 폭탄은 <span class="s-pending">pending</span> 으로 시작</li>
+        <li><b>허가 심사 myWork</b> : 400ms 뒤 75% 는 'done'(resolve), 25% 는 'doing'(reject → 불발탄 <code>catch</code>)</li>
+        <li><b>퓨즈 delay(1800ms)</b> : 시간이 되면 resolve → <code>then</code> 에서 폭발</li>
+        <li><b>한 번 정해지면 끝</b> : 퓨즈 중 폭탄을 클릭하면 즉시 기폭(resolve). 이후 퓨즈의 resolve 는 <i>무시</i>됨</li>
+        <li><b>then 은 비동기</b> : 폭발은 설치 코드가 끝난 뒤에 일어남</li>
+      </ul>
+    </div>
+    <div class="card"><div class="row"><b>💣 폭탄 Promise 상태</b></div><div id="bombs"></div></div>
+    <div class="card">
+      <div class="row"><b>📜 실행 로그</b><span><button id="copy">복사</button> <button id="clear">지우기</button></span></div>
+      <div id="log"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ═════════ Promise 기초 도구 (03_promise_basics.mjs 와 동일) ═════════ */
+function delay(ms, value) { return new Promise(resolve => setTimeout(() => resolve(value), ms)); }
+function myWork(work) {
+  return new Promise((resolve, reject) => { work === 'done' ? resolve('게임 가능') : reject(new Error('게임 불가능')); });
+}
+
+/* ═════════ 로그 ═════════ */
+const $ = id => document.getElementById(id);
+const T0 = performance.now(), lines = [];
+function log(msg, kind = 'sys') {
+  const ms = String(Math.round(performance.now() - T0)).padStart(6);
+  lines.push(`[${ms}ms] ${msg}`);
+  const d = document.createElement('div');
+  d.innerHTML = `<span class="t">[${ms}ms]</span> <span class="k-${kind}">${msg.replace(/</g, '&lt;')}</span>`;
+  $('log').appendChild(d); $('log').scrollTop = 1e9;
+  console.log(lines[lines.length - 1]);
+}
+$('clear').onclick = () => { $('log').innerHTML = ''; lines.length = 0; };
+$('copy').onclick = () => navigator.clipboard.writeText(lines.join('\n')).then(() => log('로그 복사됨'));
+
+/* ═════════ 게임 데이터 ═════════ */
+const COLS = 10, ROWS = 13, CELL = 40, GROUND = ROWS;   // 캔버스 400 x 520
+const FUSE_MS = 1800, PERMIT_MS = 400, WIN_RATE = 0.9;
+const LEVELS = [
+  { name: '작은 아파트',  w: 4, h: 6,  bombs: 4, hp: () => 1 },
+  { name: '오피스 빌딩',  w: 6, h: 9,  bombs: 6, hp: (r, c, h) => r >= h - 2 ? 2 : 1 },
+  { name: '철근 타워',    w: 6, h: 12, bombs: 8, hp: (r, c, h) => (r % 3 === 0 ? 2 : 1) },
+];
+let level = 0, grid = [], total = 0, bombsLeft = 0, bombs = [], nextId = 1, over = false;
+const particles = [];
+let shake = 0;
+
+function loadLevel(n) {
+  level = n; const L = LEVELS[n]; over = false; bombs = []; nextId = 1; particles.length = 0;
+  grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  const c0 = Math.floor((COLS - L.w) / 2);
+  total = 0;
+  for (let r = ROWS - L.h; r < ROWS; r++) for (let c = c0; c < c0 + L.w; c++) {
+    const hp = L.hp(r - (ROWS - L.h), c, L.h);
+    grid[r][c] = { hp, max: hp, off: 0 }; total++;
+  }
+  bombsLeft = L.bombs;
+  $('overlay').classList.remove('on');
+  log(`━━ Lv.${n + 1} ${L.name} · 블록 ${total}개 · 폭탄 ${L.bombs}개`, 'sys');
+  updateUI();
+}
+const remaining = () => grid.flat().filter(Boolean).length;
+const pctDone = () => Math.round((1 - remaining() / total) * 100);
+function updateUI() {
+  $('lvl').textContent = `Lv.${level + 1} ${LEVELS[level].name}`;
+  $('left').textContent = bombsLeft; $('pct').textContent = pctDone();
+  $('bombs').innerHTML = bombs.map(b =>
+    `<div class="b"><span>폭탄#${b.id} (${b.c},${b.r})</span><span class="s-${b.state}">${b.state}${b.note ? ' · ' + b.note : ''}</span></div>`).join('')
+    || '<div class="b"><span style="color:#8a93a8">설치된 폭탄 없음</span></div>';
+}
+
+/* ═════════ 폭탄 = Promise ═════════ */
+function plantBomb(c, r) {
+  if (over) return;
+  if (bombsLeft <= 0) return log('남은 폭탄이 없습니다', 'err');
+  bombsLeft--;
+  const b = { id: nextId++, c, r, state: 'pending', note: '허가 심사 중', armed: false, t: 0 };
+  bombs.push(b);
+
+  log(`폭탄#${b.id} 설치 — new Promise 생성 전`, 'sync');
+  b.p = new Promise((resolve, reject) => {          // ← executor 는 즉시(동기) 실행
+    b.resolve = resolve; b.reject = reject;
+    log(`폭탄#${b.id} executor 는 즉시 실행 · 상태 : Promise { <pending> }`, 'sync');
+  });
+  const settle = (kind, v) => {
+    if (b.state !== 'pending') {                    // 규칙: 한 번 정해지면 바뀌지 않는다
+      log(`폭탄#${b.id} ${kind} 호출 → 무시됨 (이미 ${b.state})`, 'err'); return;
+    }
+    kind === 'resolve' ? b.resolve(v) : b.reject(v);
+  };
+  b.settle = settle;
+
+  // 허가 심사: myWork('done' | 'doing')
+  const work = Math.random() < 0.75 ? 'done' : 'doing';
+  delay(PERMIT_MS, work).then(myWork).then(
+    msg => {
+      b.armed = true; b.note = '퓨즈 점화'; b.fuseAt = performance.now();
+      log(`폭탄#${b.id} 허가 ${work} → ${msg}`, 'async');
+      delay(FUSE_MS, '퓨즈').then(v => settle('resolve', v));   // 수동 기폭 뒤에 도착하면 무시됨
+      updateUI();
+    },
+    err => settle('reject', err)
+  );
+
+  // 폭탄 Promise 의 결과 처리
+  b.p.then(v => {
+    b.state = 'fulfilled'; b.note = v === '퓨즈' ? '퓨즈 폭발' : '수동 기폭'; b.value = v;
+    log(`폭탄#${b.id} then : ${v} 으로 이행 → 폭발`, 'async'); explode(b);
+  }).catch(e => {
+    b.state = 'rejected'; b.note = '불발'; b.armed = false;
+    log(`폭탄#${b.id} catch : 오류 · ${e.message} → 불발탄`, 'err'); updateUI(); checkEnd();
+  });
+
+  log(`폭탄#${b.id} 설치 코드 끝 (then · catch 는 이 뒤에 실행)`, 'sync');
+  updateUI();
+}
+
+function clickBomb(b) {
+  if (b.state !== 'pending') return log(`폭탄#${b.id} 은 이미 ${b.state} — 다시 정할 수 없음`, 'err');
+  if (!b.armed) return log(`폭탄#${b.id} 아직 허가 심사 중(pending) — 기폭 불가`, 'err');
+  log(`폭탄#${b.id} 수동 기폭 → resolve('수동')`, 'sync');
+  b.settle('resolve', '수동');
+}
+
+/* ═════════ 폭발 · 붕괴 ═════════ */
+function explode(b) {
+  shake = 12;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const r = b.r + dr, c = b.c + dc;
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) continue;
+    const cell = grid[r][c]; const dmg = (dr === 0 && dc === 0) ? 2 : 1;
+    burst(c, r, cell ? 5 : 2);
+    if (cell) { cell.hp -= dmg; if (cell.hp <= 0) { grid[r][c] = null; burst(c, r, 8); } }
+  }
+  gravity();
+  log(`  폭발 완료 · 철거율 ${pctDone()}%`, 'async');
+  updateUI(); checkEnd();
+}
+function gravity() {
+  for (let c = 0; c < COLS; c++) {
+    const col = []; for (let r = ROWS - 1; r >= 0; r--) if (grid[r][c]) col.push([r, grid[r][c]]);
+    for (let r = 0; r < ROWS; r++) grid[r][c] = null;
+    col.forEach(([old, cell], i) => { const nr = ROWS - 1 - i; cell.off -= (nr - old) * CELL; grid[nr][c] = cell; });
+  }
+}
+function burst(c, r, n) {
+  for (let i = 0; i < n; i++) particles.push({
+    x: c * CELL + CELL / 2, y: r * CELL + CELL / 2,
+    vx: (Math.random() - .5) * 7, vy: -Math.random() * 6 - 1, life: 30 + Math.random() * 25,
+    col: ['#ffb347', '#ff6b6b', '#ffe08a', '#9aa4b8'][i % 4]
+  });
+}
+function checkEnd() {
+  if (over) return;
+  const pend = bombs.some(b => b.state === 'pending');
+  if (pctDone() >= WIN_RATE * 100) return end(true);
+  if (bombsLeft === 0 && !pend) end(false);
+}
+function end(win) {
+  over = true;
+  const last = level === LEVELS.length - 1;
+  $('ot').textContent = win ? (last ? '🏆 전체 철거 완료!' : '✅ 철거 성공!') : '❌ 철거 실패';
+  $('od').textContent = `철거율 ${pctDone()}% (목표 ${WIN_RATE * 100}%) · 폭탄: 이행 ${bombs.filter(b => b.state === 'fulfilled').length} / 거부 ${bombs.filter(b => b.state === 'rejected').length}`;
+  $('ob').textContent = win ? (last ? '처음부터' : '다음 건물 ▶') : '다시 도전';
+  $('ob').onclick = () => loadLevel(win ? (last ? 0 : level + 1) : level);
+  $('overlay').classList.add('on');
+  log(`🏁 ${win ? '승리' : '패배'} · 철거율 ${pctDone()}%`, 'sys');
+}
+
+/* ═════════ 렌더링 ═════════ */
+const cv = $('cv'), g = cv.getContext('2d');
+cv.addEventListener('click', e => {
+  const rc = cv.getBoundingClientRect();
+  const x = (e.clientX - rc.left) * cv.width / rc.width, y = (e.clientY - rc.top) * cv.height / rc.height;
+  const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  const hit = bombs.find(b => b.c === c && b.r === r && b.state === 'pending');
+  if (hit) return clickBomb(hit);
+  if (!grid[r][c]) return log('빈 공간에는 설치할 수 없습니다', 'err');
+  plantBomb(c, r);
+});
+
+function draw() {
+  g.save(); g.clearRect(0, 0, cv.width, cv.height);
+  if (shake > 0) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= .85; if (shake < .5) shake = 0; }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const cell = grid[r][c]; if (!cell) continue;
+    cell.off *= .82; if (Math.abs(cell.off) < .5) cell.off = 0;
+    const x = c * CELL, y = r * CELL + cell.off;
+    g.fillStyle = cell.max === 2 ? (cell.hp === 2 ? '#7d8597' : '#5b6376') : '#a9b3c7';
+    g.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
+    g.fillStyle = '#ffe9a8'; if ((r + c) % 3) g.fillRect(x + 10, y + 10, 8, 10), g.fillRect(x + 24, y + 10, 8, 10);
+    if (cell.max === 2) { g.strokeStyle = '#2b3345'; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4); }
+    if (cell.hp < cell.max) { g.strokeStyle = '#222'; g.beginPath(); g.moveTo(x + 6, y + 8); g.lineTo(x + 20, y + 22); g.lineTo(x + 14, y + 34); g.stroke(); }
+  }
+  // 폭탄
+  const now = performance.now();
+  bombs.filter(b => b.state === 'pending').forEach(b => {
+    const x = b.c * CELL + CELL / 2, y = b.r * CELL + CELL / 2;
+    const prog = b.armed ? Math.min(1, (now - b.fuseAt) / FUSE_MS) : 0;
+    g.fillStyle = b.armed ? '#f5b942' : '#8a93a8'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#000'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText('#' + b.id, x, y + 4);
+    g.strokeStyle = b.armed ? '#ff6b6b' : '#8a93a8'; g.lineWidth = 3;
+    g.beginPath(); g.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (b.armed ? prog : (now % 800) / 800)); g.stroke();
+  });
+  // 파편
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += .35; p.life--;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    g.globalAlpha = Math.min(1, p.life / 20); g.fillStyle = p.col; g.fillRect(p.x, p.y, 5, 5); g.globalAlpha = 1;
+  }
+  g.restore();
+  // 바닥
+  g.fillStyle = '#2b2f3a'; g.fillRect(0, ROWS * CELL - 2, cv.width, 4);
+  $('bombs').dataset.t = '';
+  requestAnimationFrame(draw);
+}
+
+setInterval(() => { if (bombs.some(b => b.state === 'pending')) updateUI(); }, 500);
+log('게임 시작 — 건물을 클릭해 폭탄을 설치하세요', 'sys');
+loadLevel(0);
+draw();
+
+/* 테스트 훅 */
+window.__game = { plantBomb, clickBomb, get bombs() { return bombs; }, pctDone, loadLevel, get over() { return over; }, get grid() { return grid; } };
+</script>
+</body>
+</html>
